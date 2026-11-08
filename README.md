@@ -1,65 +1,63 @@
-# Project 2 — Real-Time Fraud Detection System (Starter Kit)
+# DATA 789 Project 2: Real-Time Fraud Detection
 
-Everything runs locally with Docker — no cloud account required. **Kafka and Redis
-are already provided and working** so you don't fight infrastructure. You implement
-the fraud-detection logic **and** containerize your own app.
+The simulator publishes transactions to Kafka. The feature processor computes
+rolling customer features and stores them in Redis. The FastAPI service uses
+those features and a trained logistic regression model to score transactions.
 
-## Setup
+## Setup and run
+
+Prerequisites: Docker with Docker Compose and Python 3.12 with `venv`.
+Run these commands from the repository root.
+
+Tested environment: Ubuntu 24.04 LTS on Windows Subsystem for 
+Linux (WSL), with Python 3.12, Docker Engine, and Docker Compose. 
+The commands below assume a Bash shell.
+
 ```bash
-cp .env.example .env
-python data/generate_seed.py          # create the seed dataset
-python -m src.models.train            # train the baseline model (optional; a fallback exists)
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python data/generate_seed.py
+python -m src.models.train
+docker compose up --build -d
 ```
 
-## Bring the system up
-Kafka + Redis are defined for you in `docker-compose.yml`. You add your three app
-services (`api`, `feature-processor`, `simulator`) and write the `Dockerfile`, then:
+The training step creates the model file that the Docker build copies into
+the image. Once the API is healthy, check that the trained model loaded.
+
 ```bash
-docker compose up --build
-# API:        http://localhost:8000        (docs at /docs)
-# Kafka host: localhost:29092
+docker compose ps
+curl -fsS http://localhost:8000/model/info
 ```
-Tip: start just the provided infra while you develop —
-`docker compose up kafka redis` — and run your API on your host until it works.
 
-## What's provided vs. what you build
-| Provided (don't change) | You implement |
-|---|---|
-| Kafka + Redis in `docker-compose.yml` | the `Dockerfile` (multi-stage, non-root, healthcheck) |
-| `transaction_simulator.py` (producer + 24h backfill) | the `api`/`feature-processor`/`simulator` services in `docker-compose.yml` |
-| `models/train.py`, `fraud_detector.py` (baseline + fallback) | `feature_store.py` — Redis get/set, TTL, batch |
-| `deployment/` blue-green (nginx + compose + switch) | `feature_processor.py::features()` — the windowing |
-| `.env.example`, seed generator, tests | `api/main.py` — `/predict`, `/predict_batch` bodies |
-| | `docs/blue_green_design.md` + the switch demo |
+Expect `sklearn-logreg-v1`. Open the [API docs](http://localhost:8000/docs)
+to try a prediction. The simulator exits after its configured run.
 
-## Self-check (the same tests we grade with)
+## Tests and benchmark
+
+With the stack running and the virtual environment active:
+
 ```bash
-pip install -r requirements.txt
-pytest -q tests/            # windowing + API + feature store (Redis auto-skips if down)
-python tests/test_performance.py --n 1000 --url http://localhost:8000   # p50/p95/p99
+python -m pytest -q tests/
+python tests/test_performance.py --n 1000 --seed 789 --url http://localhost:8000
 ```
 
-## Fixed contract
-Do not rename the provided modules, classes, methods, or API routes, and do not
-edit or remove the provided tests. You may add your own helpers, routes, and
-tests. Grading uses a clean copy of the provided tests.
+See the [saved benchmark results](evidence/performance-baseline.json).
 
-## Blue-green demo (no Kubernetes)
+## Blue-green demo
+
 ```bash
-docker compose -f deployment/docker-compose.blue-green.yml up --build
-bash deployment/switch_traffic.sh     # flip blue <-> green (run again to roll back)
-# stable endpoint: http://localhost:8080
+docker compose -f deployment/docker-compose.blue-green.yml up --build -d
+curl -fsS http://localhost:8080/health
+bash deployment/switch_traffic.sh
 ```
 
-## Optional Azure bonus (up to +10)
-Point the producer at an **Azure Event Hubs** Kafka endpoint (same code, different
-`KAFKA_BOOTSTRAP_SERVERS` + SASL), and/or publish your image to **Azure Container
-Registry**. Document it in your report. Event Hubs is worth up to +6 and Azure
-Container Registry is worth up to +4.
+Run the switch script again to roll back. See the
+[blue-green design and evidence](docs/blue_green_design.md).
 
-## Transaction schema
-```json
-{"transaction_id":"...","customer_id":"CUST0001","amount":1500.0,
- "merchant_category":"online_retail","is_online":true,"timestamp":"2026-01-01T00:50:00Z"}
+## Stop both stacks
+
+```bash
+docker compose -f deployment/docker-compose.blue-green.yml stop
+docker compose stop
 ```
-The feature store writes `{"transaction_count": int, "avg_amount": float, ...}` under `features:{customer_id}`.
