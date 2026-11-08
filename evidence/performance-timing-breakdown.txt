@@ -1,0 +1,3 @@
+Median total request:   1.458 ms
+Median inside handler:  0.441 ms
+Median outside handler: 1.003 ms

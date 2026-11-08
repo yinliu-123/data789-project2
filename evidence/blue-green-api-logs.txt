@@ -1,0 +1,3 @@
+api-green-1  | INFO:     172.19.0.5:48230 - "GET /health?check=after-switch HTTP/1.0" 200 OK
+api-blue-1   | INFO:     172.19.0.5:46820 - "GET /health?check=before-switch HTTP/1.0" 200 OK
+api-blue-1   | INFO:     172.19.0.5:42470 - "GET /health?check=after-switch HTTP/1.0" 200 OK

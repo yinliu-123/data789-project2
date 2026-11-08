@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.env
+*.bak
+*:Zone.Identifier
+/data/seed_transactions.csv
+/models/*.pkl
+/blue-green-rollback-status.log
